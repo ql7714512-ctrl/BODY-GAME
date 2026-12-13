@@ -1,2 +1,127 @@
-[InternetShortcut]
-URL=https://lens.usercontent.google.com/banana?agsi=CqwBL2Zvb3RwcmludHMtcHJvZC1zZWFyY2gtbXVsdGltb2RhbC11c2VyLXVwbG9hZHMtZXBoZW1lcmFsLWdhaWEtY2xvbmUvZ2xvYmFsOjowMDAwNTVjZmVjNzAwMjZkOjAwMDAwMTY3OjE6ZTdmNDkyYmFjNGQyY2QzNjowMDAwNTVjZmVjNzAwMjZkOjAwMDAwMzIzYzY2MDMzNjg6MDAwNjYyODBlOTNlOGY4ZhACGAEiCXRleHQvaHRtbCoKaW5kZXguaHRtbA==
+!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لعبة تصويب السلايم</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { background: #0d1117; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+  #hud { position: absolute; top: 16px; left: 20px; right: 20px; display: flex; justify-content: space-between; font-size: 22px; font-weight: bold; z-index: 10; pointer-events: none; }
+  .badge { background: rgba(255,255,255,0.1); padding: 8px 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); }
+  canvas { display: block; background: radial-gradient(circle at center, #161b22 0%, #090c10 100%); cursor: crosshair; }
+  #overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; text-align: center; gap: 16px; }
+  button { background: #facc15; color: #000; border: none; padding: 14px 32px; font-size: 20px; font-weight: bold; border-radius: 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="badge">النقاط: <span id="score">0</span></div>
+  <div class="badge">الصحة: <span id="hp">100</span>%</div>
+</div>
+<div id="overlay">
+  <h1 id="title">صائد مكعبات السلايم</h1>
+  <p id="subtitle">حرّك الفأرة أو المس الشاشة للتصويب وإطلاق الليزر</p>
+  <button id="startBtn">ابدأ اللعب</button>
+</div>
+<canvas id="gameCanvas"></canvas>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const hpEl = document.getElementById('hp');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const titleEl = document.getElementById('title');
+const subtitleEl = document.getElementById('subtitle');
+
+let width, height;
+function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+const weaponImg = new Image(); weaponImg.src = 'weapon.png.jpg';
+let weaponLoaded = false; weaponImg.onload = () => { weaponLoaded = true; };
+
+const targetImg = new Image(); targetImg.src = 'target.png.jpg';
+let targetLoaded = false; targetImg.onload = () => { targetLoaded = true; };
+
+let score = 0, hp = 100, running = false, mouseX = width / 2, mouseY = height / 2;
+let bullets = [], slimes = [], particles = [], spawnTimer = 0;
+
+window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+window.addEventListener('mousedown', () => { if (running) shoot(); });
+window.addEventListener('touchmove', e => { if (e.touches[0]) { mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY; } });
+window.addEventListener('touchstart', e => { if (e.touches[0]) { mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY; } if (running) shoot(); });
+
+function shoot() {
+  const gunX = width / 2, gunY = height - 60;
+  const angle = Math.atan2(mouseY - gunY, mouseX - gunX);
+  bullets.push({ x: gunX + Math.cos(angle) * 50, y: gunY + Math.sin(angle) * 50, vx: Math.cos(angle) * 16, vy: Math.sin(angle) * 16 });
+}
+
+function spawnSlime() {
+  const size = 65 + Math.random() * 25;
+  slimes.push({ x: size + Math.random() * (width - size * 2), y: -size, size: size, speed: 1.5 + Math.random() * 1.8 + (score * 0.01), wobble: Math.random() * Math.PI * 2 });
+}
+
+function createExplosion(x, y, color) {
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color });
+  }
+}
+
+function loop() {
+  if (!running) return;
+  ctx.clearRect(0, 0, width, height);
+  spawnTimer++;
+  if (spawnTimer > Math.max(28, 70 - Math.floor(score / 15))) { spawnSlime(); spawnTimer = 0; }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i]; b.x += b.vx; b.y += b.vy;
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 1.5, b.y - b.vy * 1.5); ctx.stroke();
+    if (b.x < 0 || b.x > width || b.y < 0 || b.y > height) bullets.splice(i, 1);
+  }
+
+  for (let i = slimes.length - 1; i >= 0; i--) {
+    const s = slimes[i]; s.y += s.speed; s.wobble += 0.08;
+    const drawSize = s.size + Math.sin(s.wobble) * 3;
+    if (targetLoaded) { ctx.drawImage(targetImg, s.x - drawSize / 2, s.y - drawSize / 2, drawSize, drawSize); }
+    else { ctx.fillStyle = '#22c55e'; ctx.fillRect(s.x - drawSize / 2, s.y - drawSize / 2, drawSize, drawSize); }
+
+    let hit = false;
+    for (let j = bullets.length - 1; j >= 0; j--) {
+      const b = bullets[j];
+      if (Math.hypot(b.x - s.x, b.y - s.y) < s.size * 0.55) { bullets.splice(j, 1); hit = true; break; }
+    }
+    if (hit) { score += 10; scoreEl.textContent = score; createExplosion(s.x, s.y, '#4ade80'); slimes.splice(i, 1); continue; }
+    if (s.y > height - 40) {
+      hp -= 20; hpEl.textContent = Math.max(0, hp); createExplosion(s.x, s.y, '#ef4444'); slimes.splice(i, 1);
+      if (hp <= 0) { running = false; titleEl.textContent = 'انتهت اللعبة!'; subtitleEl.textContent = 'نتيجتك النهائية: ' + score + ' نقطة'; startBtn.textContent = 'العب مرة أخرى'; overlay.style.display = 'flex'; }
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  const gunX = width / 2, gunY = height - 60, angle = Math.atan2(mouseY - gunY, mouseX - gunX);
+  ctx.save(); ctx.translate(gunX, gunY); ctx.rotate(angle + Math.PI);
+  if (weaponLoaded) { ctx.drawImage(weaponImg, -55, -45, 110, 90); }
+  else { ctx.fillStyle = '#94a3b8'; ctx.fillRect(-30, -15, 60, 30); }
+  ctx.restore();
+  requestAnimationFrame(loop);
+}
+
+startBtn.addEventListener('click', () => {
+  score = 0; hp = 100; bullets = []; slimes = []; particles = [];
+  scoreEl.textContent = score; hpEl.textContent = hp; overlay.style.display = 'none'; running = true; loop();
+});
+</script>
+</body>
+</html>
